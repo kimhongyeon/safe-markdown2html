@@ -26,4 +26,5 @@ AGENTS.md
 .cursor/
 .aider*
 .claude/
+.agents/
 *.ai.md
