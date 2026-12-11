@@ -66,3 +66,66 @@ describe('sanitize', () => {
     expect(result).toBe('<p><strong>bold</strong></p>');
   });
 });
+
+describe('sanitize hardening', () => {
+  const window = new JSDOM('').window;
+
+  test('should remove style elements and style attributes by default', () => {
+    const result = sanitize(
+      '<p>a</p><style>body{display:none}</style><p style="position:fixed;background:url(https://evil.example/t.png)">b</p>',
+      window,
+    );
+
+    expect(result).toBe('<p>a</p><p>b</p>');
+  });
+
+  test('should keep style elements and attributes with allowStyles', () => {
+    const html =
+      '<p>a</p><style>p{color:red}</style><p style="color:red">b</p>';
+
+    expect(sanitize(html, window, { allowStyles: true })).toBe(html);
+  });
+
+  test('should remove form controls but keep their text', () => {
+    const result = sanitize(
+      '<form action="https://evil.example"><input name="pw" type="password"><textarea>t</textarea><select><option>o</option></select><button>go</button></form><p>after</p>',
+      window,
+    );
+
+    expect(result).toBe('togo<p>after</p>');
+  });
+
+  test('should remove inputs that are not disabled checkboxes', () => {
+    expect(
+      sanitize(
+        '<p><input type="text"><input type="checkbox"><input disabled></p>',
+        window,
+      ),
+    ).toBe('<p></p>');
+  });
+
+  test('should keep GFM task-list checkboxes with only their own attributes', () => {
+    expect(
+      sanitize(
+        '<li><input checked="" disabled="" type="checkbox" name="x" formaction="https://evil.example"> a</li>',
+        window,
+      ),
+    ).toBe('<li><input checked="" disabled="" type="checkbox"> a</li>');
+  });
+
+  test('should add target and rel to links with linkTargetBlank', () => {
+    expect(
+      sanitize('<a href="https://a.example">a</a><a>no href</a>', window, {
+        linkTargetBlank: true,
+      }),
+    ).toBe(
+      '<a href="https://a.example" target="_blank" rel="noopener noreferrer">a</a><a>no href</a>',
+    );
+  });
+
+  test('should not add target without linkTargetBlank', () => {
+    expect(sanitize('<a href="https://a.example">a</a>', window)).toBe(
+      '<a href="https://a.example">a</a>',
+    );
+  });
+});

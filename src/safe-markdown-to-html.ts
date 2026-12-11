@@ -7,7 +7,6 @@ import {
   correctUnconvertedBoldSyntax,
   preprocessBoldSyntax,
 } from './transforms/bold-syntax';
-import { addTargetBlankToAnchors } from './transforms/link-target';
 import { correctMalformedUrls } from './transforms/malformed-url';
 import { replaceDelTagsWithTilde } from './transforms/strikethrough';
 
@@ -16,6 +15,7 @@ const defaults: Required<Omit<SafeMarkdown2HtmlOptions, 'window'>> = {
   fixMalformedUrls: true,
   fixBoldSyntax: true,
   convertStrikethrough: false,
+  allowStyles: false,
 };
 
 export default function safeMarkdown2Html(
@@ -32,14 +32,13 @@ export default function safeMarkdown2Html(
   }
 
   result = marked.parse(result) as string;
-  result = sanitize(result, window);
+  result = sanitize(result, window, {
+    linkTargetBlank: opts.linkTargetBlank,
+    allowStyles: opts.allowStyles,
+  });
 
   if (opts.fixMalformedUrls) {
     result = correctMalformedUrls(result);
-  }
-
-  if (opts.linkTargetBlank) {
-    result = addTargetBlankToAnchors(result);
   }
 
   if (opts.convertStrikethrough) {

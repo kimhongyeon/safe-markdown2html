@@ -1,4 +1,4 @@
-import type { WindowLike } from 'dompurify';
+import type { Config, WindowLike } from 'dompurify';
 import type { JSDOM as JSDOMType } from 'jsdom';
 
 import type { SafeMarkdown2HtmlOptions } from './types';
@@ -30,7 +30,67 @@ export function getWindow(options?: SafeMarkdown2HtmlOptions): WindowLike {
   return new JSDOM('').window as unknown as WindowLike;
 }
 
-export function sanitize(html: string, window: WindowLike): string {
+export interface SanitizeOptions {
+  /** Add `target="_blank"` and `rel="noopener noreferrer"` to links */
+  linkTargetBlank?: boolean;
+  /** Keep `<style>` elements and `style` attributes */
+  allowStyles?: boolean;
+}
+
+/**
+ * Form controls let content collect input (e.g. a password field that posts
+ * elsewhere). Markdown never produces them, except GFM task-list checkboxes,
+ * which the hooks below keep.
+ */
+const FORM_TAGS = [
+  'form',
+  'button',
+  'textarea',
+  'select',
+  'option',
+  'optgroup',
+];
+
+/** Attributes kept on a GFM task-list checkbox (`<input disabled type="checkbox">`). */
+const TASK_CHECKBOX_ATTRIBUTES = new Set(['type', 'checked', 'disabled']);
+
+const isTaskCheckbox = (element: Element): boolean =>
+  element.getAttribute('type')?.toLowerCase() === 'checkbox' &&
+  element.hasAttribute('disabled');
+
+export function sanitize(
+  html: string,
+  window: WindowLike,
+  options: SanitizeOptions = {},
+): string {
   const purify = DOMPurify(window);
-  return purify.sanitize(html);
+  const config: Config = {
+    FORBID_TAGS: options.allowStyles ? FORM_TAGS : [...FORM_TAGS, 'style'],
+    FORBID_ATTR: options.allowStyles ? [] : ['style'],
+  };
+
+  purify.addHook('uponSanitizeElement', (node, data) => {
+    if (data.tagName === 'input' && !isTaskCheckbox(node as Element)) {
+      node.parentNode?.removeChild(node);
+    }
+  });
+
+  purify.addHook('afterSanitizeAttributes', (element) => {
+    if (element.tagName === 'INPUT') {
+      for (const name of element.getAttributeNames()) {
+        if (!TASK_CHECKBOX_ATTRIBUTES.has(name)) element.removeAttribute(name);
+      }
+      return;
+    }
+    if (
+      options.linkTargetBlank &&
+      element.tagName === 'A' &&
+      element.hasAttribute('href')
+    ) {
+      element.setAttribute('target', '_blank');
+      element.setAttribute('rel', 'noopener noreferrer');
+    }
+  });
+
+  return purify.sanitize(html, config);
 }

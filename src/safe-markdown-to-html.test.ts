@@ -1,3 +1,5 @@
+import { JSDOM } from 'jsdom';
+
 import safeMarkdown2Html from './safe-markdown-to-html';
 
 describe('safeMarkdown2Html', () => {
@@ -5,7 +7,7 @@ describe('safeMarkdown2Html', () => {
     const result = safeMarkdown2Html('[example](https://example.com)');
 
     expect(result).toBe(
-      '<p><a href="https://example.com" target="_blank">example</a></p>\n',
+      '<p><a href="https://example.com" target="_blank" rel="noopener noreferrer">example</a></p>\n',
     );
   });
 
@@ -95,7 +97,7 @@ describe('safeMarkdown2Html', () => {
       );
 
       expect(result).toBe(
-        '<p>\'무형유산지식새김\'(<a href="https://iha.go.kr" target="_blank">https://iha.go.kr</a>)으로 새 단장했습니다.</p>\n',
+        '<p>\'무형유산지식새김\'(<a href="https://iha.go.kr" target="_blank" rel="noopener noreferrer">https://iha.go.kr</a>)으로 새 단장했습니다.</p>\n',
       );
     });
 
@@ -105,10 +107,10 @@ describe('safeMarkdown2Html', () => {
       );
 
       expect(result).toContain(
-        '<a href="https://a.com" target="_blank">https://a.com</a>)가',
+        '<a href="https://a.com" target="_blank" rel="noopener noreferrer">https://a.com</a>)가',
       );
       expect(result).toContain(
-        '<a href="https://b.com" target="_blank">https://b.com</a>)나',
+        '<a href="https://b.com" target="_blank" rel="noopener noreferrer">https://b.com</a>)나',
       );
     });
 
@@ -123,7 +125,7 @@ describe('safeMarkdown2Html', () => {
       const result = safeMarkdown2Html('(https://example.com/path)텍스트');
 
       expect(result).toContain(
-        '<a href="https://example.com/path" target="_blank">https://example.com/path</a>)텍스트',
+        '<a href="https://example.com/path" target="_blank" rel="noopener noreferrer">https://example.com/path</a>)텍스트',
       );
     });
 
@@ -133,8 +135,63 @@ describe('safeMarkdown2Html', () => {
       );
 
       expect(result).toBe(
-        '<p>범부처통합연구지원시스템 <strong>IRIS(<a href="http://www.iris.go.kr" target="_blank">http://www.iris.go.kr</a>)</strong>를 통해 접수·관리 시행</p>\n',
+        '<p>범부처통합연구지원시스템 <strong>IRIS(<a href="http://www.iris.go.kr" target="_blank" rel="noopener noreferrer">http://www.iris.go.kr</a>)</strong>를 통해 접수·관리 시행</p>\n',
       );
+    });
+  });
+
+  describe('hardening', () => {
+    test('should remove style elements and style attributes', () => {
+      const result = safeMarkdown2Html(
+        'a\n\n<style>body{display:none}</style>\n\n<p style="position:fixed">b</p>',
+      );
+
+      expect(result).not.toContain('style');
+      expect(result).toContain('<p>b</p>');
+    });
+
+    test('should remove form controls', () => {
+      const result = safeMarkdown2Html(
+        '<form action="https://evil.example"><input name="pw" type="password"><button>go</button></form>',
+      );
+
+      expect(result).not.toMatch(/<(form|input|button)/);
+    });
+
+    test('should keep GFM task-list checkboxes', () => {
+      expect(safeMarkdown2Html('- [ ] a\n- [x] b')).toBe(
+        '<ul>\n<li><input disabled="" type="checkbox"> a</li>\n<li><input checked="" disabled="" type="checkbox"> b</li>\n</ul>\n',
+      );
+    });
+
+    test('should keep bold markers literal in code and link destinations', () => {
+      const result = safeMarkdown2Html(
+        '`a **b**` [t](https://a.example/**x**) **c**\n\n```\nf(**kwargs**)\n```',
+      );
+
+      expect(result).toBe(
+        '<p><code>a **b**</code> <a href="https://a.example/**x**" target="_blank" rel="noopener noreferrer">t</a> <strong>c</strong></p>\n<pre><code>f(**kwargs**)\n</code></pre>\n',
+      );
+    });
+
+    test('should not let post-sanitize transforms create executable markup', () => {
+      const payloads = [
+        '<a title="**" href="https://a.example">**<img src=x onerror=alert(1)>**</a>',
+        '[x](https://a.example/)%22onmouseover=alert(1)%20x=%22) 텍스트',
+        '<a href="https://a.example" title="&quot;><img src=x onerror=alert(1)>">**t**</a>',
+      ];
+
+      for (const payload of payloads) {
+        const { document } = new JSDOM(safeMarkdown2Html(payload)).window;
+        const elements = [...document.body.querySelectorAll('*')];
+
+        expect(document.querySelector('img[onerror]')).toBeNull();
+        expect(
+          elements.flatMap((element) =>
+            element.getAttributeNames().filter((name) => name.startsWith('on')),
+          ),
+        ).toEqual([]);
+      }
     });
   });
 
@@ -155,7 +212,7 @@ describe('safeMarkdown2Html', () => {
       );
 
       expect(result).not.toBe(
-        '<p>\'무형유산지식새김\'(<a href="https://iha.go.kr" target="_blank">https://iha.go.kr</a>)으로 새 단장했습니다.</p>\n',
+        '<p>\'무형유산지식새김\'(<a href="https://iha.go.kr" target="_blank" rel="noopener noreferrer">https://iha.go.kr</a>)으로 새 단장했습니다.</p>\n',
       );
     });
 
@@ -182,6 +239,14 @@ describe('safeMarkdown2Html', () => {
       });
 
       expect(result).toBe('<p>~first~ and ~second~</p>\n');
+    });
+
+    test('allowStyles: true should keep styles', () => {
+      const result = safeMarkdown2Html('<p style="color:red">a</p>', {
+        allowStyles: true,
+      });
+
+      expect(result).toBe('<p style="color:red">a</p>');
     });
 
     test('window option should use provided window', () => {

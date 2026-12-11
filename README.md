@@ -9,9 +9,10 @@ Convert Markdown to **sanitized HTML**. Safe by default — prevents XSS and fix
 ## Features
 
 - **XSS Prevention** — HTML is sanitized via [DOMPurify](https://github.com/cure53/DOMPurify) after conversion
+- **No Styles or Forms** — `<style>`, `style` attributes and form controls are removed by default (GFM task-list checkboxes are kept); opt back into styles with `allowStyles`
 - **Markdown Parsing** — Powered by [marked](https://github.com/markedjs/marked)
-- **Safe Links** — All `<a>` tags automatically get `target="_blank"`
-- **Bold Syntax Fix** — Handles edge cases where `**bold**` with parentheses fails to parse
+- **Safe Links** — Links get `target="_blank"` and `rel="noopener noreferrer"`
+- **Bold Syntax Fix** — Handles edge cases where `**bold**` with parentheses fails to parse, without touching code, link destinations or HTML attributes
 - **Malformed URL Correction** — Fixes URLs broken by parentheses (common in Korean text)
 - **Strikethrough** — Standard `<del>` tags preserved by default, optional tilde conversion
 - **Environment Aware** — Uses native DOM in browser, `jsdom` in Node.js (optional peer dependency)
@@ -37,7 +38,7 @@ In browser environments, `jsdom` is not needed — the native `window` object is
 import { safeMarkdown2Html } from 'safe-markdown2html';
 
 const html = safeMarkdown2Html('**Hello** [world](https://example.com)');
-// <p><strong>Hello</strong> <a href="https://example.com" target="_blank">world</a></p>
+// <p><strong>Hello</strong> <a href="https://example.com" target="_blank" rel="noopener noreferrer">world</a></p>
 ```
 
 Default import is also supported:
@@ -70,20 +71,22 @@ All options are optional. Sensible defaults are applied.
 
 ```ts
 safeMarkdown2Html(markdown, {
-  linkTargetBlank: true,       // Add target="_blank" to links (default: true)
+  linkTargetBlank: true,       // Add target="_blank" rel="noopener noreferrer" to links (default: true)
   fixMalformedUrls: true,      // Fix URLs broken by parentheses (default: true)
   fixBoldSyntax: true,         // Fix bold syntax with parentheses (default: true)
   convertStrikethrough: false, // Convert <del> to tilde ~ (default: false)
+  allowStyles: false,          // Keep <style> and style attributes (default: false)
   window: customWindow,        // Custom window object for DOMPurify
 });
 ```
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `linkTargetBlank` | `boolean` | `true` | Add `target="_blank"` to all anchor tags |
+| `linkTargetBlank` | `boolean` | `true` | Add `target="_blank"` and `rel="noopener noreferrer"` to links with an `href` |
 | `fixMalformedUrls` | `boolean` | `true` | Fix URLs broken by parentheses + non-ASCII characters |
 | `fixBoldSyntax` | `boolean` | `true` | Fix `**bold**` syntax that fails with parentheses |
 | `convertStrikethrough` | `boolean` | `false` | Convert `<del>` tags to tilde (`~`) notation |
+| `allowStyles` | `boolean` | `false` | Keep `<style>` elements and `style` attributes. Only enable for trusted input: CSS can overlay or hide content and load remote URLs |
 | `window` | `object` | auto-detect | Window object for DOMPurify (browser: native, server: JSDOM) |
 
 ### Examples
@@ -123,13 +126,12 @@ Converts a Markdown string to sanitized HTML.
 
 **Pipeline:**
 
-1. Preprocess bold syntax (`**text**` → `<strong>`) — if `fixBoldSyntax` enabled
+1. Preprocess bold syntax (`**text**` → `<strong>`, skipping code, link destinations and HTML tags) — if `fixBoldSyntax` enabled
 2. Parse Markdown → HTML (via `marked`)
-3. Sanitize HTML (via `DOMPurify`)
+3. Sanitize HTML (via `DOMPurify`): remove styles (unless `allowStyles`) and form controls, and add `target="_blank"` `rel="noopener noreferrer"` to links if `linkTargetBlank` enabled
 4. Fix malformed URLs — if `fixMalformedUrls` enabled
-5. Add `target="_blank"` to all links — if `linkTargetBlank` enabled
-6. Replace `<del>` tags with `~` — if `convertStrikethrough` enabled
-7. Fix remaining unconverted bold syntax — if `fixBoldSyntax` enabled
+5. Replace `<del>` tags with `~` — if `convertStrikethrough` enabled
+6. Fix remaining unconverted bold syntax (skipping code, preformatted text, styles and tags) — if `fixBoldSyntax` enabled
 
 ## Development
 
